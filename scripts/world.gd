@@ -36,6 +36,10 @@ var lights_pool: Array = []
 var water_node: Node2D
 var shake_off := Vector2.ZERO
 static var water_mat: ShaderMaterial
+static var grass_mat: ShaderMaterial
+var sun: DirectionalLight2D
+var fog: Drawer
+var fog_mat: ShaderMaterial
 
 func _ready() -> void:
 	ground = Node2D.new(); ground.z_index = -20; add_child(ground)
@@ -65,8 +69,18 @@ func _ready() -> void:
 		l.texture = lt
 		l.enabled = false
 		l.blend_mode = Light2D.BLEND_MODE_ADD
+		l.height = 70.0
 		add_child(l)
 		lights_pool.append(l)
+	sun = DirectionalLight2D.new()
+	sun.rotation_degrees = -45
+	sun.height = 0.62
+	sun.blend_mode = Light2D.BLEND_MODE_ADD
+	add_child(sun)
+	fog_mat = ShaderMaterial.new()
+	fog_mat.shader = load("res://scripts/fog.gdshader")
+	fog = _drawer(9, false, func(ci: CanvasItem): ci.draw_rect(Rect2(-G.ox - 64, -G.oy - 64, W + 128, H + 128), Color.WHITE))
+	fog.material = fog_mat
 	reset_map()
 
 func _drawer(z: int, add: bool, f: Callable) -> Drawer:
@@ -152,7 +166,8 @@ func _prep_static() -> void:
 func tick(dt: float) -> void:
 	W = get_viewport_rect().size.x
 	H = get_viewport_rect().size.y
-	if G.cur_id != map_id:
+	if G.cur_id != map_id or A.lit != G.hq:
+		A.lit = G.hq
 		reset_map()
 	var P := G.P
 	var c: Vector2
@@ -232,8 +247,29 @@ func _update_tint() -> void:
 		tc = tc * 0.97
 	elif nt > 0.005:
 		tc = tc * (1.0 - nt * 0.32)
-	tc.a = 1.0
-	tint = tc
+	var rain := G.rain_amt if m.id == "over" else 0.0
+	tc = tc.lerp(tc * Color(0.72, 0.76, 0.86), rain)
+	if G.hq:
+		# ambient + sun: lower ambient so the directional light carves relief from the normal maps
+		var amb := 0.86 if m.dark else lerpf(0.64, 0.9, nt)
+		tint = Color(tc.r * amb, tc.g * amb, tc.b * amb, 1.0)
+		sun.enabled = true
+		if m.dark:
+			sun.color = Color(tc.r, tc.g * 0.97, tc.b * 0.95)
+			sun.energy = 0.2
+		else:
+			sun.color = Color(1.0, 0.95, 0.84).lerp(Color(0.55, 0.65, 1.0), nt) * tc
+			sun.energy = lerpf(0.55, 0.16, nt) * (1.0 - rain * 0.5)
+		var fc := Color(0.62, 0.58, 0.52) * tc if m.dark else Color(0.85, 0.88, 0.9).lerp(Color(0.35, 0.42, 0.65), nt)
+		fog_mat.set_shader_parameter("fog_col", fc)
+		fog_mat.set_shader_parameter("density", 0.2 if m.dark else lerpf(0.07, 0.13, nt) + rain * 0.1)
+		fog.visible = true
+	else:
+		tc.a = 1.0
+		tint = tc
+		sun.enabled = false
+		fog.visible = false
+	A.lit = G.hq
 
 func _vis_range() -> Rect2i:
 	var cs := [G.screen_to_tile_f(Vector2(0, 0)), G.screen_to_tile_f(Vector2(W, 0)), G.screen_to_tile_f(Vector2(0, H)), G.screen_to_tile_f(Vector2(W, H))]
@@ -261,6 +297,11 @@ func _update_chunks() -> void:
 			if not chunks.has(k):
 				var g := GroundChunk.new()
 				g.m = m; g.cx = cx; g.cy = cy
+				if m.id == "over":
+					if grass_mat == null:
+						grass_mat = ShaderMaterial.new()
+						grass_mat.shader = load("res://scripts/grass.gdshader")
+					g.material = grass_mat
 				ground.add_child(g)
 				var s := GroundChunk.new()
 				s.m = m; s.cx = cx; s.cy = cy; s.shadows = true

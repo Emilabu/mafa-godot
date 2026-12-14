@@ -5,6 +5,7 @@ var frames := {}
 var spr := {}
 var looks := {}
 var tex := {}
+var ctex := {}
 var glow: Texture2D
 var vgrad: Texture2D
 var ent_shader: Shader
@@ -22,6 +23,14 @@ func _ready() -> void:
 		var n := fn.trim_suffix(".import")
 		if n.ends_with(".png") and not tex.has(n.get_basename()):
 			tex[n.get_basename()] = load("res://art/" + n)
+	for k in tex.keys():
+		if tex.has(k + "_n"):
+			var c := CanvasTexture.new()
+			c.diffuse_texture = tex[k]
+			c.normal_texture = tex[k + "_n"]
+			c.specular_color = Color(1, 0.95, 0.85, 0.0 if k.begins_with("tiles") else 0.18)
+			c.specular_shininess = 0.5
+			ctex[k] = c
 	var g := Gradient.new()
 	g.set_color(0, Color(1, 1, 1, 1))
 	g.set_color(1, Color(1, 1, 1, 0))
@@ -52,7 +61,12 @@ func has(key: String) -> bool:
 	return frames.has(key)
 
 func page_tex(fr: Array) -> Texture2D:
-	return tex[fr[0] + "_" + str(int(fr[1]))]
+	var k: String = fr[0] + "_" + str(int(fr[1]))
+	if lit and ctex.has(k):
+		return ctex[k]
+	return tex[k]
+
+var lit := true
 
 ## Draw a baked entity frame anchored at pos. scale is world units per logical unit (ES).
 func draw_frame(ci: CanvasItem, key: String, pos: Vector2, scale: float, flip: bool, mod: Color = Color.WHITE, rot: float = 0.0, shift: Vector2 = Vector2.ZERO) -> bool:

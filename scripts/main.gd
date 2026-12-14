@@ -58,6 +58,9 @@ func _test_hooks() -> void:
 	if args.has("night"):
 		G.now = 180000.0
 	_fight = args.has("fight")
+	if args.has("rain"):
+		G.rain_until = G.now + 600000
+		G.rain_amt = 1.0
 	if args.has("panel"):
 		hud.open_panel(args["panel"])
 	if args.has("npc"):
@@ -79,7 +82,13 @@ func _process(delta: float) -> void:
 	G.update(dt)
 	world.tick(dt)
 	cmod.color = world.tint
-	(post.material as ShaderMaterial).set_shader_parameter("hq", 1.0 if G.hq else 0.0)
+	var pm := post.material as ShaderMaterial
+	pm.set_shader_parameter("hq", 1.0 if G.hq else 0.0)
+	var over := G.cur_id == "over"
+	var day := 1.0 - G.night()
+	pm.set_shader_parameter("rays", 1.0 * day * (1.0 - G.rain_amt) if (over and G.hq) else 0.0)
+	pm.set_shader_parameter("rain", G.rain_amt if over else 0.0)
+	pm.set_shader_parameter("flash", G.flash if over else 0.0)
 	if _fight and G.P != null and not G.P.dead:
 		_ft += dt
 		if _ft > 900:

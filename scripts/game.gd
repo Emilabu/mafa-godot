@@ -42,6 +42,24 @@ var _gen := 0
 var players: Array = []
 var streams := {}
 var shake := 0.0
+var rain_amt := 0.0
+var rain_until := 0.0
+var next_weather := 120000.0
+var flash := 0.0
+var next_thunder := 0.0
+
+func upd_weather(dt: float) -> void:
+	if now > next_weather:
+		next_weather = now + 180000 + randf() * 120000
+		if randf() < 0.35:
+			rain_until = now + 70000 + randf() * 60000
+	var target := 1.0 if now < rain_until else 0.0
+	rain_amt = move_toward(rain_amt, target, dt / 6000.0)
+	flash = maxf(0.0, flash - dt / 260.0)
+	if rain_amt > 0.6 and cur_id == "over" and now > next_thunder:
+		next_thunder = now + 7000 + randf() * 14000
+		flash = 0.55
+		later(250 + randf() * 900, func(): sfx("roar"))
 
 func add_shake(v: float) -> void:
 	shake = maxf(shake, v)
@@ -1434,6 +1452,7 @@ func update(dt: float) -> void:
 			e.move_t += dt
 	if P != null and P.move_t < P.move_dur:
 		P.move_t += dt
+	upd_weather(dt)
 	if state == "play" and P != null and not P.dead:
 		gold_magnet(m)
 		if not m.items.is_empty():

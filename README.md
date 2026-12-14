@@ -11,7 +11,9 @@ An isometric, single-player tribute to the 2001 Korean MMORPGs, rebuilt in **God
 - Pets (Skeleton, Shinsu) that rank up, storms (Meteor Shower, Ice Storm, Heaven's Tempest), Fire Wall, poison, curses and more.
 
 ## Graphics upgrades over the HTML version
-- GPU post-processing: bloom, colour grading and vignette (toggle with **HD**).
+- Real-time sunlight and shading: every sprite has an auto-generated normal map, so characters, trees, walls and houses get 3D relief that reacts to the sun, moonlight, torches and spells.
+- GPU post-processing: bloom, colour grading, sun rays and vignette (toggle all of this with **HD**).
+- Weather: rain storms with lightning flashes and thunder; drifting fog banks in dungeons and mist at night; wind rolling over the grass.
 - Real 2D point lights for torches, crystals, portals, fire walls, projectiles and spell flashes; proper night lighting.
 - Swaying trees, animated water caustics, screen shake on heavy spells.
 - Sprites baked at higher resolution for sharp Retina displays.
@@ -32,6 +34,6 @@ Saves are stored in the browser (IndexedDB via Godot's `user://`). Use **Save** 
 godot --headless --path . --import
 godot --headless --path . --export-release Web build/index.html
 ```
-Test hooks for screenshots: `index.html?autoplay=wizard&lv=60&map=zuma&fight=1&night=1`.
+Test hooks for screenshots: `index.html?autoplay=wizard&lv=60&map=zuma&fight=1&night=1&rain=1`.
 
 Fonts: Cardo and Fira Sans (SIL Open Font License, see `fonts/`).
