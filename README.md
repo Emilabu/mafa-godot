@@ -1,0 +1,37 @@
+# Mafa: Legend of the Divine Dragon (Godot 4)
+
+An isometric, single-player tribute to the 2001 Korean MMORPGs, rebuilt in **Godot 4.8** (GDScript, Compatibility renderer so it runs in Safari on iPad).
+
+**Play:** the GitHub Pages link for this repository (deployed automatically by `.github/workflows/deploy.yml` on every push to `main`).
+
+## What's in it
+- Three classes (Warrior, Wizard, Taoist) with every skill from the browser version, a re-orderable skill bar and keyboard keys Q–G.
+- Bichon Province plus 20 dungeons from the Zombie Mine (Lv 14) to the Divine Dragon's Throne (Lv 390+), reachable by portals or Gatekeeper Mun.
+- Gear tiers 0–18, upgrades with Black Iron Ore, repairs, potion sizes up to Grand and 10-packs, auto-potion that reacts to incoming damage.
+- Pets (Skeleton, Shinsu) that rank up, storms (Meteor Shower, Ice Storm, Heaven's Tempest), Fire Wall, poison, curses and more.
+
+## Graphics upgrades over the HTML version
+- GPU post-processing: bloom, colour grading and vignette (toggle with **HD**).
+- Real 2D point lights for torches, crystals, portals, fire walls, projectiles and spell flashes; proper night lighting.
+- Swaying trees, animated water caustics, screen shake on heavy spells.
+- Sprites baked at higher resolution for sharp Retina displays.
+
+## Controls
+Tap/click the ground to walk, tap a monster to attack, tap an NPC to talk or trade. Keyboard: arrows to move, Q–G skills, 1–4 belt, B bag, C character, K skills, Esc closes panels.
+
+Saves are stored in the browser (IndexedDB via Godot's `user://`). Use **Save** before closing the tab to be safe.
+
+## Project layout
+- `scripts/` — game logic (`game.gd`), data loading (`data.gd`), renderer (`world.gd`, `tall_seg.gd`, `ground_chunk.gd`, `ent_view.gd`), HUD (`hud.gd`, `hud_widgets.gd`), shaders.
+- `data/game.json` — monsters, items, skills, classes and all 21 maps.
+- `art/` — sprite atlases baked from the original procedural art; `tools/bake/` regenerates them (Python + Playwright) from `mafa_source.html`.
+- `audio/` — sound effects and music notes rendered from the original synthesiser.
+
+## Build locally
+```
+godot --headless --path . --import
+godot --headless --path . --export-release Web build/index.html
+```
+Test hooks for screenshots: `index.html?autoplay=wizard&lv=60&map=zuma&fight=1&night=1`.
+
+Fonts: Cardo and Fira Sans (SIL Open Font License, see `fonts/`).
