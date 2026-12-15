@@ -2,7 +2,12 @@
 
 An isometric, single-player tribute to the 2001 Korean MMORPGs, rebuilt in **Godot 4.8** (GDScript, Compatibility renderer so it runs in Safari on iPad).
 
-**Play:** the GitHub Pages link for this repository (deployed automatically by `.github/workflows/deploy.yml` on every push to `main`).
+**Play:** https://emilabu.github.io/mafa-godot/ — the fast **PixiJS** browser version (folder `pixi/`), recommended for iPad Safari.
+The Godot web build is still published at https://emilabu.github.io/mafa-godot/godot/ and the Godot project is ready for a native iPad export.
+Both are deployed automatically by `.github/workflows/deploy.yml` on every push to `main`.
+
+### PixiJS version
+`pixi/index.html` is the original browser game logic with a new PixiJS (v8, vendored as `pixi/pixi.min.js`) renderer from `pixi/render.js`, using the same baked atlases (`pixi/art/`, WebP). All sprites come from 3 large atlas pages, so PixiJS batches thousands of sprites into a few draw calls. Only monsters within 24 tiles of the player are simulated. `render.js` is inlined into `index.html` by hand when it changes.
 
 ## What's in it
 - Three classes (Warrior, Wizard, Taoist) with every skill from the browser version, a re-orderable skill bar and keyboard keys Q–G.
