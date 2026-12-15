@@ -7,7 +7,9 @@ The Godot web build is still published at https://emilabu.github.io/mafa-godot/g
 Both are deployed automatically by `.github/workflows/deploy.yml` on every push to `main`.
 
 ### PixiJS version
-`pixi/index.html` is the original browser game logic with a new PixiJS (v8, vendored as `pixi/pixi.min.js`) renderer from `pixi/render.js`, using the same baked atlases (`pixi/art/`, WebP). All sprites come from 3 large atlas pages, so PixiJS batches thousands of sprites into a few draw calls. Only monsters within 24 tiles of the player are simulated. `render.js` is inlined into `index.html` by hand when it changes.
+`pixi/index.html` is the original browser game logic with a new PixiJS (v8, vendored as `pixi/pixi.min.js`) renderer (the "PixiJS renderer" section of the script), using the same baked atlases (`pixi/art/`, WebP). All sprites come from 3 large atlas pages, so PixiJS batches thousands of sprites into a few draw calls. Only monsters within 24 tiles of the player are simulated.
+
+Dungeons have rare **elite** monsters (Swift, Fiery, Vampiric, Shielded, Frozen, Thunder) and one **mini-boss** each that respawns 3 minutes after it dies. Paths use A* with on-screen step costs, so walking is straight and smooth. Test hooks: `?autoplay=wizard&lv=70&map=oma&elite=1`.
 
 ## What's in it
 - Three classes (Warrior, Wizard, Taoist) with every skill from the browser version, a re-orderable skill bar and keyboard keys Q–G.
