@@ -9,6 +9,7 @@ var ctex := {}
 var glow: Texture2D
 var vgrad: Texture2D
 var ent_shader: Shader
+var shared_mat: ShaderMaterial
 var font: Font
 var font_b: Font
 var font_title: Font
@@ -28,7 +29,7 @@ func _ready() -> void:
 			var c := CanvasTexture.new()
 			c.diffuse_texture = tex[k]
 			c.normal_texture = tex[k + "_n"]
-			c.specular_color = Color(1, 0.95, 0.85, 0.0 if k.begins_with("tiles") else 0.18)
+			c.specular_color = Color(1, 0.95, 0.85, 0.1)
 			c.specular_shininess = 0.5
 			ctex[k] = c
 	var g := Gradient.new()
@@ -53,6 +54,8 @@ func _ready() -> void:
 	vt.height = 64
 	vgrad = vt
 	ent_shader = load("res://scripts/ent.gdshader")
+	shared_mat = ShaderMaterial.new()
+	shared_mat.shader = ent_shader
 	font = load("res://fonts/FiraSans-SemiBold.ttf")
 	font_b = load("res://fonts/FiraSans-Bold.ttf")
 	font_title = load("res://fonts/Cardo-Bold.ttf")

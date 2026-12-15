@@ -164,7 +164,7 @@ func _build_hud() -> void:
 	spl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(spl)
 	var mid := VBoxContainer.new()
-	mid.custom_minimum_size = Vector2(560, 0)
+	mid.custom_minimum_size = Vector2(660, 0)
 	mid.size_flags_vertical = Control.SIZE_SHRINK_END
 	mid.add_theme_constant_override("separation", 6)
 	mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -189,7 +189,7 @@ func _build_hud() -> void:
 	bl.add_theme_constant_override("h_separation", 5)
 	bl.add_theme_constant_override("v_separation", 5)
 	bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for d in [["char", "Character"], ["bag", "Bag"], ["skill", "Skills"], ["run", "Run"], ["music", "Music"], ["hq", "HD"], ["auto", "Auto-pot"], ["save", "Save"]]:
+	for d in [["char", "Character"], ["bag", "Bag"], ["skill", "Skills"], ["run", "Run"], ["music", "Music"], ["hq", "HD"], ["res", "Res"], ["auto", "Auto-pot"], ["save", "Save"]]:
 		var k: String = d[0]
 		var b := W.button(d[1], func(): _on_btn(k))
 		b.custom_minimum_size = Vector2(0, 34)
@@ -216,6 +216,7 @@ func _refresh_toggles() -> void:
 	_toggle_style(btns["run"], G.P.run)
 	_toggle_style(btns["music"], G.music_on)
 	_toggle_style(btns["hq"], G.hq)
+	btns["res"].text = "Res: " + G.RES_NAMES[G.res_mode]
 	_toggle_style(btns["auto"], G.P.auto.get("on", false))
 
 func _on_btn(k: String) -> void:
@@ -227,8 +228,15 @@ func _on_btn(k: String) -> void:
 			P.run = not P.run
 		"music":
 			G.music_on = not G.music_on
+			G.save_settings()
+		"res":
+			G.res_mode = (G.res_mode + 1) % 3
+			G.apply_res()
+			G.save_settings()
+			G.msg("Resolution: %s%s" % [G.RES_NAMES[G.res_mode], " (full Retina pixels, heaviest)" if G.res_mode == 0 else (" (fewer pixels, much faster)" if G.res_mode == 2 else " (recommended)")], "info")
 		"hq":
 			G.hq = not G.hq
+			G.save_settings()
 			G.msg("High quality graphics on (bloom, dynamic lights)." if G.hq else "Performance mode: no bloom or dynamic lights, fewer particles.", "info")
 		"auto":
 			P.auto["on"] = not P.auto.get("on", false)

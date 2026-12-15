@@ -10,6 +10,8 @@ var tiles: Array = []      # [x, y, t, v]
 var torches: Array = []    # [fx, fy, x]
 var crystals: Array = []   # [sx, x]
 var glow_node: Drawer
+var crys_node: Drawer
+static var crys_mat: ShaderMaterial
 var tree_node: Drawer
 var trees: Array = []
 static var sway_mat: ShaderMaterial
@@ -20,6 +22,7 @@ func setup(map: MapData, r: int, d_start: int, d_count: int) -> void:
 	d0 = d_start
 	dn = d_count
 	position = Vector2(0, r * 16.0)
+	material = A.shared_mat
 	for d in range(d0, d0 + dn):
 		if ((r + d) & 1) != 0:
 			continue
@@ -60,7 +63,18 @@ func setup(map: MapData, r: int, d_start: int, d_count: int) -> void:
 		tree_node.material = sway_mat
 		tree_node.fn = _draw_trees
 		add_child(tree_node)
-	if not torches.is_empty() or not crystals.is_empty():
+	if not crystals.is_empty():
+		if crys_mat == null:
+			crys_mat = ShaderMaterial.new()
+			crys_mat.shader = load("res://scripts/pulse.gdshader")
+		crys_node = Drawer.new()
+		crys_node.live = false
+		crys_node.material = crys_mat
+		crys_node.fn = func(ci: CanvasItem):
+			for c in crystals:
+				A.glow_at(ci, c[0], -50, 22, Color(90 / 255.0, 190 / 255.0, 1.0, 0.42))
+		add_child(crys_node)
+	if not torches.is_empty():
 		glow_node = Drawer.new()
 		var mat := CanvasItemMaterial.new()
 		mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
@@ -138,6 +152,3 @@ func _draw_glow(ci: CanvasItem) -> void:
 		if randf() < 0.05:
 			var left: bool = tc[0] < (tc[2] - tc[3]) * 32.0
 			G.emit_p(tc[2] + (-0.1 if left else 0.6), tc[3] + (0.6 if left else -0.1), 46, 1, ["#ffb040", "#ff7020"], {"sp": 0.1, "up": 40.0, "g": -20.0, "life": 700.0, "sz": 1.6})
-	for c in crystals:
-		var al := 0.35 + 0.15 * sin(now / 300.0 + c[1])
-		A.glow_at(ci, c[0], -50, 22, Color(90 / 255.0, 190 / 255.0, 1.0, al))

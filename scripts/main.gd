@@ -31,6 +31,11 @@ func _ready() -> void:
 
 ## Test hooks for automated screenshots: ?autoplay=wizard&lv=40&map=zuma&fight=1 (web) or -- autoplay=wizard (desktop).
 var _fight := false
+var _perf := false
+var _pt := 0.0
+var _tu := 0
+var _tw := 0
+var _tn := 0
 var _ft := 0.0
 func _test_hooks() -> void:
 	var args := {}
@@ -58,6 +63,13 @@ func _test_hooks() -> void:
 	if args.has("night"):
 		G.now = 180000.0
 	_fight = args.has("fight")
+	_perf = args.has("perf")
+	Drawer.profiling = _perf
+	if args.has("hq"):
+		G.hq = args["hq"] == "1"
+	if args.has("res"):
+		G.res_mode = int(args["res"])
+		G.apply_res()
 	if args.has("rain"):
 		G.rain_until = G.now + 600000
 		G.rain_amt = 1.0
@@ -79,9 +91,34 @@ func _notification(what: int) -> void:
 
 func _process(delta: float) -> void:
 	var dt := minf(50.0, delta * 1000.0)
+	var t0 := Time.get_ticks_usec()
 	G.update(dt)
+	var t1 := Time.get_ticks_usec()
 	world.tick(dt)
+	var t2 := Time.get_ticks_usec()
+	_tu += t1 - t0
+	_tw += t2 - t1
+	_tn += 1
 	cmod.color = world.tint
+	if _perf:
+		_pt += dt
+		if _pt > 2000:
+			_pt = 0
+			var line := ("PERF fps=%d process_ms=%.1f draw_calls=%d items=%d nodes=%d mons=%d views=%d segs=%d parts=%d" % [Engine.get_frames_per_second(), Performance.get_monitor(Performance.TIME_PROCESS) * 1000, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME), Performance.get_monitor(Performance.OBJECT_NODE_COUNT), G.cm().mons.size(), world.views.size(), world.segs.size(), G.parts.size()])
+			line += " update_ms=%.2f world_ms=%.2f" % [_tu / 1000.0 / maxf(1, _tn), _tw / 1000.0 / maxf(1, _tn)]
+			_tu = 0
+			_tw = 0
+			_tn = 0
+			print(line)
+			var pr: Array = []
+			for k in Drawer.prof:
+				pr.append([Drawer.prof[k], k])
+			pr.sort()
+			pr.reverse()
+			print("  DRAW ", pr.slice(0, 8))
+			Drawer.prof.clear()
+			if OS.has_feature("web"):
+				JavaScriptBridge.eval("console.log(%s)" % JSON.stringify(line))
 	var pm := post.material as ShaderMaterial
 	pm.set_shader_parameter("hq", 1.0 if G.hq else 0.0)
 	var over := G.cur_id == "over"

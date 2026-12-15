@@ -22,6 +22,10 @@ var segs := {}
 var views := {}
 var fire_nodes := {}
 var static_lights: Array = []
+var light_bands := {}
+var parts_n: Array = []
+var parts_a: Array = []
+var parts_f: Array = []
 var smoke: Array = []
 var water: Array = []
 var W := 1180.0
@@ -46,6 +50,7 @@ func _ready() -> void:
 	shadow_layer = Node2D.new(); shadow_layer.z_index = -19; add_child(shadow_layer)
 	floor_add = _drawer(-12, true, _draw_floor_add)
 	floor_norm = _drawer(-11, false, _draw_floor)
+	_drawer(-10, false, _draw_ent_shadows)
 	ysort = Node2D.new(); ysort.y_sort_enabled = true; add_child(ysort)
 	fx_norm = _drawer(10, false, _draw_fx_norm)
 	fx_add = _drawer(11, true, _draw_fx_add)
@@ -64,7 +69,7 @@ func _ready() -> void:
 	lt.fill_to = Vector2(1.0, 0.5)
 	lt.width = 256
 	lt.height = 256
-	for i in range(12):
+	for i in range(6):
 		var l := PointLight2D.new()
 		l.texture = lt
 		l.enabled = false
@@ -111,6 +116,12 @@ func reset_map() -> void:
 	map_id = G.cur_id
 	m = G.cm()
 	_prep_static()
+	light_bands = {}
+	for l in static_lights:
+		var bnd := floori(l[1] / 128.0)
+		if not light_bands.has(bnd):
+			light_bands[bnd] = []
+		light_bands[bnd].append(l)
 	if water_node:
 		water_node.queue_free()
 		water_node = null
@@ -205,6 +216,7 @@ func tick(dt: float) -> void:
 	for s in smoke:
 		if randf() < 0.06:
 			G.emit_p(s.x - 1.6, s.y - 1.2, 118, 1, "rgba(150,145,140,.45)", {"sp": 0.12, "up": 22.0, "g": -6.0, "life": 3200.0, "sz": 7.0, "add": false, "shrink": false})
+	_split_parts()
 	_update_tint()
 	_update_lights()
 
@@ -347,7 +359,7 @@ func _refade(pt: Vector2i) -> void:
 
 func _update_ents() -> void:
 	vis = []
-	var ents: Array = m.mons + m.npcs + G.pets
+	var ents: Array = G.near + m.npcs + G.pets
 	if G.P != null and G.state != "title" and not G.P.dead:
 		ents.append(G.P)
 	var seen := {}
@@ -494,6 +506,17 @@ func _draw_item(ci: CanvasItem, it: Dictionary, sx: float, sy: float) -> void:
 	if tier >= 2:
 		text_outline(ci, A.font_b, Vector2(sx, sy - 16), d["n"], 11, D.tcol(tier), Color.BLACK, 3)
 
+## All entity shadows in one batch (they sit on the ground, so they never need sorting).
+func _draw_ent_shadows(ci: CanvasItem) -> void:
+	var ES := D.ES
+	for e in vis:
+		if e.dead:
+			continue
+		var rp: Vector2 = e.rpos()
+		var sp := D.iso(rp.x, rp.y)
+		var s: float = e.size()
+		A.blit_rect(ci, "shadow", Rect2(sp.x - 19 * s * ES, sp.y - 7 * s * ES, 38 * s * ES, 14 * s * ES))
+
 # ---------- effects ----------
 func _draw_fx_norm(ci: CanvasItem) -> void:
 	var now := G.now
@@ -515,13 +538,21 @@ func _draw_fx_norm(ci: CanvasItem) -> void:
 			ci.draw_rect(Rect2(-2, -3, 4, 6), Color.html("#cc2222"))
 			ci.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 
+func _split_parts() -> void:
+	parts_n = []
+	parts_a = []
+	parts_f = []
+	for p in G.parts:
+		if p.ff:
+			parts_f.append(p)
+		elif p.add:
+			parts_a.append(p)
+		else:
+			parts_n.append(p)
+
 func _draw_parts(ci: CanvasItem, add: bool, ffonly: bool) -> void:
 	var now := G.now
-	for p in G.parts:
-		if p.ff != ffonly:
-			continue
-		if not ffonly and p.add != add:
-			continue
+	for p in (parts_f if ffonly else (parts_a if add else parts_n)):
 		var k: float = (now - p.t0) / p.life
 		var sp := D.iso(p.x, p.y)
 		var x := sp.x
@@ -543,10 +574,7 @@ func _draw_parts(ci: CanvasItem, add: bool, ffonly: bool) -> void:
 		if p.ff:
 			A.glow_at(ci, x, y, s * 3, Color(c.r, c.g, c.b, ca * a * 0.5))
 		c.a = ca * a
-		if s > 3:
-			ci.draw_circle(Vector2(x, y), s / 2, c)
-		else:
-			ci.draw_rect(Rect2(x - s / 2, y - s / 2, s, s), c)
+		ci.draw_rect(Rect2(x - s / 2, y - s / 2, s, s), c)
 
 func _glow(ci: CanvasItem, x: float, y: float, r: float, c: Color, ry: float = -1.0) -> void:
 	if r <= 0:
@@ -717,6 +745,7 @@ func _draw_fx_add(ci: CanvasItem) -> void:
 func _draw_labels(ci: CanvasItem) -> void:
 	var P := G.P
 	var now := G.now
+	var jobs := []
 	for e in vis:
 		if e.dead:
 			continue
@@ -726,20 +755,26 @@ func _draw_labels(ci: CanvasItem) -> void:
 		var y: float = sp.y - 62 * s * D.ES
 		var sx := sp.x
 		if e.kind == "npc":
-			text_outline(ci, A.font, Vector2(sx, y), e.name, 12, Color.html("#ffe066"))
+			jobs.append([Vector2(sx, y), e.name, Color.html("#ffe066")])
 			continue
 		if e.kind == "player":
-			text_outline(ci, A.font, Vector2(sx, y), e.name, 12, Color.WHITE)
+			jobs.append([Vector2(sx, y), e.name, Color.WHITE])
 			continue
 		if e.kind == "pet":
-			text_outline(ci, A.font, Vector2(sx, y), "%s · rank %d" % [e.name, e.rank], 12, Color.html("#8fc4ff"))
+			jobs.append([Vector2(sx, y), "%s · rank %d" % [e.name, e.rank], Color.html("#8fc4ff")])
 		var show: bool = e.kind == "pet" or (P != null and P.focus == e) or now - e.hit_t < 4000 or e.def.get("boss", false)
 		if show:
 			var w := 34 * minf(1.6, s)
 			ci.draw_rect(Rect2(sx - w / 2 - 1, y + 4, w + 2, 5), Color(0, 0, 0, 0.7))
 			ci.draw_rect(Rect2(sx - w / 2, y + 5, w * clampf(e.hp / e.max_hp, 0, 1), 3), Color.html("#4a9aff") if e.kind == "pet" else Color.html("#e02a20"))
 		if e.kind == "mon" and P != null and P.focus == e:
-			text_outline(ci, A.font, Vector2(sx, y - 2), e.def["n"], 12, Color.html("#ff8070") if e.def.get("boss", false) else Color.html("#ffe7a8"))
+			jobs.append([Vector2(sx, y - 2), e.def["n"], Color.html("#ff8070") if e.def.get("boss", false) else Color.html("#ffe7a8")])
+	# outlines first, then fills, so text batches instead of alternating
+	for j in jobs:
+		j.append(Vector2(j[0].x - A.font.get_string_size(j[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x / 2, j[0].y))
+		ci.draw_string_outline(A.font, j[3], j[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.85))
+	for j in jobs:
+		ci.draw_string(A.font, j[3], j[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, j[2])
 	for ef in G.effects:
 		if ef["type"] != "lvl" or not ef.has("e"):
 			continue
@@ -750,13 +785,19 @@ func _draw_labels(ci: CanvasItem) -> void:
 
 func _draw_texts(ci: CanvasItem) -> void:
 	var now := G.now
+	var jobs := []
 	for t in G.texts:
 		var k: float = (now - t["t0"]) / 1000.0
 		var sp := D.iso(t["x"], t["y"])
 		var y: float = sp.y - 56 * t["h"] * D.ES - k * 34
 		var c: Color = t["col"]
 		var a := 1 - k * k
-		text_outline(ci, A.font_b, Vector2(sp.x, y), t["txt"], 15, Color(c.r, c.g, c.b, a), Color(0, 0, 0, a), 3)
+		var w := A.font_b.get_string_size(t["txt"], HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+		jobs.append([Vector2(sp.x - w / 2, y), t["txt"], Color(c.r, c.g, c.b, a), a])
+	for j in jobs:
+		ci.draw_string_outline(A.font_b, j[0], j[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 3, Color(0, 0, 0, j[3]))
+	for j in jobs:
+		ci.draw_string(A.font_b, j[0], j[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, j[2])
 
 # ---------- darkness & lights ----------
 func _collect_lights(nt: float) -> Array:
@@ -764,9 +805,12 @@ func _collect_lights(nt: float) -> Array:
 	var pad := 260.0
 	var warm := Color(1, 0.66, 0.36)
 	var blue := Color(0.45, 0.7, 1)
-	for l in static_lights:
-		if on_screen(Vector2(l[0], l[1]), l[2] + 80):
-			L.append([l[0], l[1], l[2], l[3], blue if l[3] == 2 else warm, 0.0, 0.45 if l[3] == 2 else 0.95])
+	var b0 := floori((-G.oy - 200) / 128.0)
+	var b1 := floori((H - G.oy + 200) / 128.0)
+	for bnd in range(b0, b1 + 1):
+		for l in light_bands.get(bnd, []):
+			if on_screen(Vector2(l[0], l[1]), l[2] + 80):
+				L.append([l[0], l[1], l[2], l[3], blue if l[3] == 2 else warm, 0.0, 0.45 if l[3] == 2 else 0.95])
 	var P := G.P
 	if P != null and G.state != "title" and not P.dead:
 		var rp := P.rpos()

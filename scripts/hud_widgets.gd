@@ -8,8 +8,13 @@ class Orb extends Control:
 		is_hp = hp
 		custom_minimum_size = Vector2(104, 104)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var _sig := []
 	func _process(_d: float) -> void:
-		queue_redraw()
+		var P := G.P
+		var sig := [] if P == null else ([ceili(P.hp), P.max_hp] if is_hp else [floori(P.mp), P.max_mp])
+		if sig != _sig:
+			_sig = sig
+			queue_redraw()
 	func _draw() -> void:
 		var P := G.P
 		var c := size / 2
@@ -46,8 +51,13 @@ class ExpBar extends Control:
 	func _init() -> void:
 		custom_minimum_size = Vector2(200, 13)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var _sig := []
 	func _process(_d: float) -> void:
-		queue_redraw()
+		var P := G.P
+		var sig := [] if P == null else [P.lv, P.xp, size]
+		if sig != _sig:
+			_sig = sig
+			queue_redraw()
 	func _draw() -> void:
 		var P := G.P
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.043, 0.031, 0.02))
@@ -100,8 +110,17 @@ class BeltSlot extends Control:
 		idx = i
 		custom_minimum_size = Vector2(48, 48)
 		mouse_filter = Control.MOUSE_FILTER_STOP
-	func _process(_d: float) -> void:
-		queue_redraw()
+	var _sig := []
+	var _t := 0.0
+	func _process(d: float) -> void:
+		_t += d
+		if _t < 0.15:
+			return
+		_t = 0
+		var sig := [G.belt_count(key), G.resolve_pot(key) if G.P and D.POTS.has(key) else key] if G.P else []
+		if sig != _sig:
+			_sig = sig
+			queue_redraw()
 	func _gui_input(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			G.use_item(key)
@@ -142,8 +161,17 @@ class SkillBtn extends Control:
 		key = k
 		custom_minimum_size = Vector2(62, 56)
 		mouse_filter = Control.MOUSE_FILTER_STOP
+	var _sig := []
 	func _process(_d: float) -> void:
-		queue_redraw()
+		var P := G.P
+		if P == null:
+			return
+		var left: float = P.cd.get(sk["id"], 0.0) - G.now
+		var cdq := 0 if left <= 0 or float(sk.get("cd", 0)) <= 0 else ceili(clampf(left / float(sk["cd"]), 0, 1) * 40)
+		var sig := [P.tog.get(sk["id"], false), sk.get("mp", 0) > 0 and P.mp < float(sk["mp"]), cdq]
+		if sig != _sig:
+			_sig = sig
+			queue_redraw()
 	func _gui_input(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			G.cast_skill(sk["id"])
@@ -272,7 +300,7 @@ class MiniMap extends Control:
 		var xf := Transform2D(0, size / 2) * sc * rot * Transform2D(0, Vector2(-P.x - 0.5, -P.y - 0.5))
 		draw_set_transform_matrix(xf)
 		draw_texture(tex, Vector2.ZERO)
-		for e in m.mons:
+		for e in G.near:
 			if not e.dead and G.cheb(e, P) < 14:
 				draw_rect(Rect2(e.x, e.y, 1, 1), Color.html("#ff40ff") if e.def.get("boss", false) else Color.html("#ff3030"))
 		for e in m.npcs:

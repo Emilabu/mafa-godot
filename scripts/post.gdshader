@@ -36,8 +36,7 @@ void fragment() {
 		for (int i = 0; i < 6; i++) {
 			float a = float(i) * 1.0472 + 0.3;
 			vec2 d = vec2(cos(a), sin(a));
-			b += bright(uv + d * px * 7.0, 2.0, 0.64) * 0.8;
-			b += bright(uv + d * px * 18.0, 3.5, 0.58) * 0.6;
+			b += bright(uv + d * px * 12.0, 3.0, 0.6) * 1.2;
 		}
 		b /= 6.0;
 		c += b * bloom;
@@ -50,7 +49,7 @@ void fragment() {
 		float u = uv.x * 0.85 + uv.y * 0.55;
 		float b = sin(u * 19.0 + sin(u * 6.0 + TIME * 0.21) * 2.2 + TIME * 0.12) * 0.5 + 0.5;
 		float b2 = sin(u * 41.0 - TIME * 0.17 + 1.7) * 0.5 + 0.5;
-		float sh = pow(b, 6.0) * 0.7 + pow(b2, 10.0) * 0.4;
+		float sh = pow(b, 4.0) * 0.8 + b2 * 0.0;
 		c += vec3(1.0, 0.9, 0.65) * sh * rays * (1.0 - uv.y * 0.75) * 0.22;
 	}
 	if (rain > 0.001) {

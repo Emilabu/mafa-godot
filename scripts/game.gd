@@ -42,6 +42,64 @@ var _gen := 0
 var players: Array = []
 var streams := {}
 var shake := 0.0
+var res_mode := 1
+const RES_NAMES := ["Sharp", "Balanced", "Fast"]
+const RES_F := [1.0, 0.72, 0.5]
+
+## Render resolution: Sharp = full Retina pixels, Balanced/Fast render fewer pixels and upscale (much less GPU work).
+func apply_res() -> void:
+	var win := get_tree().root
+	var ws := Vector2(DisplayServer.window_get_size())
+	var base := Vector2(1180, 820)
+	var sharp := minf(ws.x / base.x, ws.y / base.y)
+	if res_mode == 0 or sharp <= 1.05:
+		win.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+		win.content_scale_size = Vector2i(base)
+		win.content_scale_factor = 1.0
+		return
+	var q := maxf(1.0, sharp * RES_F[res_mode])
+	win.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
+	win.content_scale_size = Vector2i(roundi(base.x * q), roundi(base.y * q))
+	win.content_scale_factor = q
+
+func save_settings() -> void:
+	var f := FileAccess.open("user://settings.json", FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify({"res": res_mode, "hq": hq, "music": music_on}))
+
+func load_settings() -> void:
+	if not FileAccess.file_exists("user://settings.json"):
+		return
+	var o = JSON.parse_string(FileAccess.open("user://settings.json", FileAccess.READ).get_as_text())
+	if o is Dictionary:
+		res_mode = clampi(int(o.get("res", 1)), 0, 2)
+		hq = o.get("hq", true)
+		music_on = o.get("music", true)
+var near: Array = []
+var near_t := 0.0
+var near_map := ""
+const NEAR_R := 24
+
+## Monsters close enough to matter (simulated, drawn, hit by storms). Rebuilt every 200 ms.
+func refresh_near(m: MapData) -> void:
+	near_t = now + 200
+	near_map = m.id
+	var cx := int(cam.x)
+	var cy := int(cam.y)
+	if P != null and state == "play":
+		cx = P.x
+		cy = P.y
+	var keep := []
+	var nr := []
+	for e in m.mons:
+		if e.dead and not e.will_revive and now - e.dead_t > 1600:
+			continue
+		keep.append(e)
+		if absi(e.x - cx) <= NEAR_R and absi(e.y - cy) <= NEAR_R:
+			nr.append(e)
+	if keep.size() != m.mons.size():
+		m.mons = keep
+	near = nr
 var rain_amt := 0.0
 var rain_until := 0.0
 var next_weather := 120000.0
@@ -82,6 +140,9 @@ func _ready() -> void:
 			streams[n.trim_suffix(".wav")] = load("res://audio/" + n)
 	do_spawns(cm(), true)
 	cm().filled = true
+	load_settings()
+	apply_res.call_deferred()
+	get_tree().root.size_changed.connect(func(): apply_res.call_deferred())
 
 # ---------- small helpers ----------
 func cm() -> MapData:
@@ -152,7 +213,7 @@ func ftxt(e: Ent, txt: String, c) -> void:
 	texts.append({"x": p.x, "y": p.y, "txt": txt, "col": col(c), "t0": now, "h": e.size() if e.kind == "mon" else 1.0})
 
 func emit_p(x: float, y: float, z: float, n: int, c, o: Dictionary = {}) -> void:
-	var cap := 800 if hq else 160
+	var cap := 450 if hq else 140
 	for i in range(n):
 		if parts.size() >= cap:
 			return
@@ -624,7 +685,7 @@ func meteor_strike(m: MapData, st: Dictionary, x: int, y: int, big: bool) -> voi
 		add_shake(9.0 if big else 2.0)
 		fx({"type": "flamehit", "x": x, "y": y, "dur": 800.0 if big else 500.0})
 		emit_p(x, y, 10, 60 if big else 18, ["#ff7020", "#ffd040", "#ff4010"], {"sp": 4.0 if big else 2.2, "up": 170.0 if big else 110.0, "g": 260.0, "life": 800.0 if big else 550.0})
-		for o in m.mons.duplicate():
+		for o in near.duplicate():
 			if o.dead:
 				continue
 			var inside: bool = in_circle(o, st, st["r"]) if big else in_circle(o, {"x": x, "y": y}, 1.5)
@@ -647,7 +708,7 @@ func upd_storms(m: MapData) -> void:
 			if randf() < 0.4:
 				sfx("zap")
 			emit_p(x, y, 8, 6, ["#cfe6ff", "#ffffff"], {"sp": 2.0, "up": 80.0, "g": 240.0, "life": 350.0})
-			for o in m.mons.duplicate():
+			for o in near.duplicate():
 				if not o.dead and in_circle(o, {"x": x, "y": y}, 1.5):
 					apply_damage(P, o, mag_hit(o, mroll() * 0.8 + 14 + P.lv * 0.5))
 		elif kind == "" and now >= st["next"] and now < st["until"] - 600:
@@ -663,7 +724,7 @@ func upd_storms(m: MapData) -> void:
 				st["tick"] += 350
 				if randf() < 0.5:
 					sfx("ice")
-				for o in m.mons.duplicate():
+				for o in near.duplicate():
 					if not o.dead and in_circle(o, st, st["r"]):
 						o.slow = now + 2000
 						apply_damage(P, o, mag_hit(o, mroll() * 0.55 + 9 + P.lv * 0.3))
@@ -671,7 +732,7 @@ func upd_storms(m: MapData) -> void:
 					emit_p(st["x"] + randi_range(-st["r"], st["r"]), st["y"] + randi_range(-st["r"], st["r"]), 110, 2, ["#e8f8ff", "#bfe6ff"], {"sp": 0.3, "up": -120.0, "g": 60.0, "life": 900.0, "sz": 2.2})
 		elif now >= st["tick"] and now < st["until"]:
 			st["tick"] += 1000
-			for o in m.mons.duplicate():
+			for o in near.duplicate():
 				if not o.dead and in_circle(o, st, st["r"]):
 					apply_damage(P, o, mag_hit(o, mroll() * 0.6 + 10 + P.lv * 0.3))
 	m.storms = m.storms.filter(func(s): return now < s["until"])
@@ -876,13 +937,13 @@ func player_melee(t: Ent) -> void:
 	var targets := [t]
 	if p.tog.get("halfmoon", false) and p.lv >= 8 and p.mp >= 2:
 		p.mp -= 2
-		for o in m.mons:
+		for o in near:
 			if not o.dead and o != t and cheb(p, o) == 1:
 				targets.append(o)
 		fx({"type": "halfmoon", "e": p, "dur": 320.0})
 	if p.tog.get("crossmoon", false) and p.lv >= 36 and p.mp >= 4:
 		p.mp -= 4
-		for o in m.mons:
+		for o in near:
 			if not o.dead and not targets.has(o) and cheb(p, o) <= 2:
 				targets.append(o)
 		fx({"type": "ring", "x": p.x, "y": p.y, "dur": 350.0, "col": "#a0d0ff"})
@@ -1020,7 +1081,7 @@ func cast_skill(id: String) -> void:
 			for j in range(4):
 				var nx: Ent = null
 				var bd := 99
-				for o in m.mons:
+				for o in near:
 					if o.dead or hit.has(o):
 						continue
 					var dd := cheb(cur, o)
@@ -1050,7 +1111,7 @@ func cast_skill(id: String) -> void:
 		"repulse":
 			fx({"type": "ring", "x": p.x, "y": p.y, "dur": 400.0, "col": "#a0c8ff"})
 			sfx("ice")
-			for o in m.mons:
+			for o in near:
 				if o.dead or cheb(p, o) != 1 or o.lv >= p.lv or o.def.get("boss", false):
 					continue
 				var dx := signi(o.x - p.x)
@@ -1076,7 +1137,7 @@ func cast_skill(id: String) -> void:
 			p.attacking = false
 			fx({"type": "tele", "x": p.x, "y": p.y, "dur": 600.0})
 			sfx("chime")
-			for o in m.mons:
+			for o in near:
 				if o.aggro == p:
 					o.aggro = null
 		"firewall":
@@ -1100,7 +1161,7 @@ func cast_skill(id: String) -> void:
 			m.storms.append(st)
 			emit_p(t.x, t.y, 120, 40, ["#e8f8ff", "#bfe6ff"], {"sp": 3.0, "up": -90.0, "g": 60.0, "life": 900.0, "sz": 2.2})
 			sfx("ice")
-			for o in m.mons.duplicate():
+			for o in near.duplicate():
 				if o.dead or not in_circle(o, st, st["r"]):
 					continue
 				o.slow = now + 2000
@@ -1115,7 +1176,7 @@ func cast_skill(id: String) -> void:
 		"roar":
 			fx({"type": "ring", "x": p.x, "y": p.y, "dur": 600.0, "col": "#ffd76a"})
 			sfx("roar")
-			for o in m.mons:
+			for o in near:
 				if o.dead or o.def.get("boss", false) or cheb(p, o) > 3:
 					continue
 				o.para = now + 3000 + p.lv * 100
@@ -1156,7 +1217,7 @@ func cast_skill(id: String) -> void:
 			msg("A Skeleton rises from the earth.", "info")
 		"hide":
 			p.buffs["hide"] = now + 20000 + p.lv * 500
-			for o in m.mons:
+			for o in near:
 				if o.aggro == p and not o.def.get("boss", false):
 					o.aggro = null
 			msg("You are hidden. Do not move.", "info")
@@ -1175,7 +1236,7 @@ func cast_skill(id: String) -> void:
 			sfx("swing")
 			later(90, func(): sfx("swing"))
 			var r := pdc()
-			for o in m.mons.duplicate():
+			for o in near.duplicate():
 				if o.dead or cheb(p, o) > 2:
 					continue
 				var vx: int = o.x - p.x
@@ -1201,7 +1262,7 @@ func cast_skill(id: String) -> void:
 			var n := 0
 			sfx("zap")
 			later(120, func(): sfx("zap"))
-			for o in m.mons.duplicate():
+			for o in near.duplicate():
 				if o.dead or cheb(p, o) > 4:
 					continue
 				n += 1
@@ -1225,7 +1286,7 @@ func cast_skill(id: String) -> void:
 			fx({"type": "ring", "x": p.x, "y": p.y, "dur": 700.0, "col": "#9ac8ff", "big": true})
 			add_shake(7.0)
 			var n := 0
-			for o in m.mons.duplicate():
+			for o in near.duplicate():
 				if o.dead or not in_circle(o, st, st["r"]):
 					continue
 				n += 1
@@ -1253,7 +1314,7 @@ func cast_skill(id: String) -> void:
 				t.aggro = p
 		"plague":
 			use_stack("poison", 3)
-			for o in m.mons:
+			for o in near:
 				if o.dead or absi(o.x - t.x) > 1 or absi(o.y - t.y) > 1:
 					continue
 				o.poison = {"until": now + 15000, "dps": 2 + sroll() * 0.45 + p.lv * 0.15, "next": now + 1000}
@@ -1441,7 +1502,9 @@ func shouts() -> void:
 func update(dt: float) -> void:
 	now += dt
 	var m := cm()
-	for e in m.mons:
+	if now >= near_t or near_map != m.id:
+		refresh_near(m)
+	for e in near:
 		if e.move_t < e.move_dur:
 			e.move_t += dt
 	for e in m.npcs:
@@ -1463,17 +1526,13 @@ func update(dt: float) -> void:
 			upd_pet(m, e)
 		music()
 		shouts()
-	m = cm()
-	for e in m.mons.duplicate():
-		upd_mon(m, e)
-	var keep := []
-	for e in m.mons:
-		if e.dead and not e.will_revive and now - e.dead_t > 1600:
-			continue
-		keep.append(e)
-	if keep.size() != m.mons.size():
-		m.mons = keep
-	for e in m.mons:
+	if cm() != m:
+		m = cm()
+		refresh_near(m)
+	for e in near:
+		if not e.dead and e.moving() == false and now >= e.next_act:
+			upd_mon(m, e)
+	for e in near:
 		if e.dead and e.will_revive and now - e.dead_t > 3200:
 			if not blocked(m, e.x, e.y):
 				e.dead = false
@@ -1535,7 +1594,7 @@ func update(dt: float) -> void:
 		do_spawns(m, false)
 	if now > m.tk_t:
 		m.tk_t = now + 1000
-		for e in m.mons.duplicate():
+		for e in near.duplicate():
 			if e.dead:
 				continue
 			if e.poison != null and e.poison["until"] > now and P != null:
@@ -1737,14 +1796,14 @@ func upd_pet(m: MapData, e: Ent) -> void:
 	if e.moving() or now < e.next_act or e.para > now:
 		return
 	var t := e.tgt
-	if t != null and (t.dead or cheb(e, t) > 10 or not m.mons.has(t)):
+	if t != null and (t.dead or cheb(e, t) > 10 or not near.has(t)):
 		t = null
 		e.tgt = null
 	if P.attacking and P.focus != null and not P.focus.dead:
 		t = P.focus
 		e.tgt = t
 	if t == null:
-		for o in m.mons:
+		for o in near:
 			if not o.dead and (o.aggro == P or o.aggro == e) and cheb(o, e) <= 8:
 				t = o
 				e.tgt = o
@@ -1758,7 +1817,7 @@ func upd_pet(m: MapData, e: Ent) -> void:
 				if e.pk == "shinsu":
 					fx({"type": "breath", "e": e, "x": t.x, "y": t.y, "dur": 450.0})
 					sfx("fire")
-					for o in m.mons.duplicate():
+					for o in near.duplicate():
 						if not o.dead and cheb(o, t) <= 1 and (o == t or randf() < 0.6):
 							apply_damage(e, o, mag_hit(o, D.roll(e.st["dc"][0], e.st["dc"][1], 0)))
 				else:
@@ -1875,7 +1934,7 @@ func pick_ent(s: Vector2) -> Ent:
 	var m := cm()
 	var best: Ent = null
 	var bd := 1.0e9
-	for e in m.mons + m.npcs:
+	for e in near + m.npcs:
 		if e.dead:
 			continue
 		var r: Vector2 = e.rpos()
