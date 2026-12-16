@@ -44,3 +44,7 @@ godot --headless --path . --export-release Web build/index.html
 Test hooks for screenshots: `index.html?autoplay=wizard&lv=60&map=zuma&fight=1&night=1&rain=1`.
 
 Fonts: Cardo and Fira Sans (SIL Open Font License, see `fonts/`).
+
+## Mafa Survivors
+`survivors/index.html` is a Vampire Survivors-style spin-off on the same PixiJS engine and art: one warrior, 13 auto-firing weapons (8 levels each), 11 passives, 20-minute runs with swarm events, a boss every 3 minutes and the Divine Dragon at 20:00, plus gold and permanent power-ups. Play at https://emilabu.github.io/mafa-godot/survivors/
+Test hooks: `?autostart=1&t=300&all=4&god=1&bot=1`.
